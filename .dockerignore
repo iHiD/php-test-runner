@@ -3,6 +3,7 @@
 
 # Allow list
 !bin/run.sh
+!bin/run-program.sh
 !CODE_OF_CONDUCT.md
 !composer.json
 !LICENSE
