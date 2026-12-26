@@ -44,6 +44,13 @@ This is the recommended way to run all tests locally as they would run in produc
 Use `bin/run-tests-in-docker.sh` to locally build and run all tests in the Docker image.
 Use `bin/run-in-docker.sh <test-slug> <directory path to solution> <directory path for output>` for a single test run in the Docker image.
 
+### Running a program
+
+`bin/run-program.sh <directory path to program>` runs `main.php` in that directory once.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
+The program's output, error output and exit code are PHP's own.
+`bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
+
 ### PHPUnit extension
 
 PHPUnit can natively output test results to various formats, but Exercism requires output in a special JSON format.
