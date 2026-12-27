@@ -51,7 +51,19 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program's output, error output and exit code are PHP's own.
 `bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+
+While the program runs, the runner sends each line of `main.php` before it runs, as `@line_started` and the line.
+Before the next line starts, the runner sends each variable the last line changed, as `@variable_changed`, the line, the name with its `$` and the value as `var_export` shows it, cut to 100 characters.
+A function's parameters are sent on its `function` line, and the changes made by a function's last line are sent as it returns.
+A loop's condition, and a `for` loop's step, count as a run of the loop's line on each pass.
+After 10,000 lines the runner sends `@lines_stopped` and the line, and the program carries on without being traced.
+
+`bin/run-program.sh` starts PHP with `program/trace.php` as its `auto_prepend_file`.
+`program/Instrumenter.php` parses `main.php` with nikic/php-parser, which PHPUnit brings into `vendor/`, and adds a call to `program/WorldsTrace.php` before each statement, without adding or moving a line.
+`program/trace.php` then includes that copy from `main.php`'s own path through a stream wrapper, so `__DIR__`, `__FILE__` and the error messages are unchanged.
+An uncaught exception's stack trace has one more frame, for `program/trace.php`.
+If `main.php` doesn't parse, PHP runs it unchanged and reports the error itself.
 
 ### PHPUnit extension
 
