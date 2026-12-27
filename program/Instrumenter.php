@@ -119,7 +119,8 @@ final class Instrumenter extends NodeVisitorAbstract
         $open = $this->openingBrace($node);
         $close = $node->getEndFilePos();
         $this->insert($open + 1, sprintf(' \WorldsTrace::enter(%d, get_defined_vars()); try {', $node->getStartLine()));
-        $this->insert($close, '} finally { \WorldsTrace::leave(get_defined_vars()); } ', true);
+        // An empty body, as in "function walk() {}", starts and ends at the same place, so its end goes after its start.
+        $this->insert($close, '} finally { \WorldsTrace::leave(get_defined_vars()); } ', $close !== $open + 1);
     }
 
     // The body's opening brace is the first "{" after the parameters and the return type.

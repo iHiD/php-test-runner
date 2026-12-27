@@ -82,6 +82,11 @@ program_dir="$(realpath program-tests/trace)"
 check "each line is sent before it runs, with the variables it changed" \
   "${launched}"$'@line_started\t5\nprogram_started\t5\n@line_started\t20\n@variable_changed\t15\t$n\t2\n@line_started\t17\n@variable_changed\t20\t$total\t3\n@line_started\t21\n@variable_changed\t7\t$steps\t3\n@line_started\t9\n@variable_changed\t9\t$step\t1\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t2\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t3\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t4\n@line_started\t12\n@variable_changed\t12\t$walked\t6\n@line_started\t22\nturn_left\t22\n@line_started\t23\n@variable_changed\t23\t$name\t\'a\\tb\'\n' "" 0
 
+program_dir="$(realpath program-tests/trace-empty-function)"
+
+check "a function with an empty body is traced" \
+  "${launched}"$'@line_started\t5\nprogram_started\t5\n@line_started\t9\n@line_started\t10\nturn_left\t10\n' "" 0
+
 program_dir="$(realpath program-tests/trace-error)"
 
 check "an uncaught error is reported as PHP reports it" \
