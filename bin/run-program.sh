@@ -25,8 +25,12 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\n' >&9
 fi
 
+# PHP runs program/stdout_per_line.php first, and it sends each print to the
+# caller.
+program_dir="$(cd "$(dirname "${0}")/../program" && pwd)"
+
 cd "${1}"
-exec php main.php
+exec php -d auto_prepend_file="${program_dir}/stdout_per_line.php" main.php
