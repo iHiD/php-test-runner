@@ -4,6 +4,7 @@
 # Allow list
 !bin/run.sh
 !bin/run-program.sh
+!bin/run-program.php
 !CODE_OF_CONDUCT.md
 !composer.json
 !LICENSE

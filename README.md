@@ -51,7 +51,34 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program's output, error output and exit code are PHP's own.
 `bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+#### Errors (`programs.structured_errors`)
+
+`bin/run-program.php` runs `main.php`.
+When the program has a syntax error, throws something that nothing catches, or stops with a fatal error, it sends an `error_raised` event on the calls pipe.
+PHP's message still goes to the error output, and the program exits with code 255.
+The event's fields are the kind, the line of `main.php`, the type and the message.
+The kind is `syntax` for an error that PHP finds before it runs the code, such as a parse error or a function declared twice, and `runtime` for the rest.
+The type is the class of what was thrown, or `Fatal error` or `Parse error` for an error that isn't an exception.
+After those come pairs of a name and a value: `file`, which is `main.php`, and `raw`, which is PHP's message without the folder the program is in.
+
+After an exception, an `error_frame_added` event follows for each place in `main.php` that was running, innermost first.
+Its fields are the line, the file and the function, which is empty at the top level.
+If the exception is thrown in another file, such as the program's library, the line is the place in `main.php` that led there.
+
+```
+@error_raised	syntax	8	ParseError	syntax error, unexpected token "{"	file	main.php	raw	PHP Fatal error:  Uncaught ParseError: ...
+```
+
+```
+@error_raised	runtime	9	DivisionByZeroError	Division by zero	file	main.php	raw	PHP Fatal error:  Uncaught DivisionByZeroError: ...
+@error_frame_added	9	main.php	stepsLeft
+@error_frame_added	15	main.php	walk
+@error_frame_added	18	main.php	
+```
+
+A program that calls `exit`, or that the library stops after a failed call, sends no error.
 
 ### PHPUnit extension
 
