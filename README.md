@@ -51,7 +51,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program's output, error output and exit code are PHP's own.
 `bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines`, `programs.structured_errors` and `programs.stdout_per_line`, separated by tabs.
 
 While the program runs, the runner sends each line of `main.php` before it runs, as `@line_started` and the line.
 Before the next line starts, the runner sends each variable the last line changed, as `@variable_changed`, the line, the name with its `$` and the value as `var_export` shows it, cut to 100 characters.
@@ -59,7 +59,8 @@ A function's parameters are sent on its `function` line, and the changes made by
 A loop's condition, and a `for` loop's step, count as a run of the loop's line on each pass.
 After 10,000 lines the runner sends `@lines_stopped` and the line, and the program carries on without being traced.
 
-`bin/run-program.sh` starts PHP with `program/trace.php` as its `auto_prepend_file`, and `bin/run-program.php` as its script.
+`bin/run-program.sh` starts PHP with `program/prepend.php` as its `auto_prepend_file`, and `bin/run-program.php` as its script.
+`program/prepend.php` runs `program/stdout_per_line.php` and then `program/trace.php`.
 `program/Instrumenter.php` parses `main.php` with nikic/php-parser, which PHPUnit brings into `vendor/`, and adds a call to `program/WorldsTrace.php` before each statement, without adding or moving a line.
 `program/trace.php` then puts a stream wrapper in place, so that when `bin/run-program.php` requires `main.php`, PHP reads that copy from `main.php`'s own path, and `__DIR__`, `__FILE__` and the error messages are unchanged.
 If PHP runs `main.php` itself as the script, `program/trace.php` includes the copy, and an uncaught exception's stack trace has one more frame, for `program/trace.php`.
@@ -91,6 +92,27 @@ If the exception is thrown in another file, such as the program's library, the l
 ```
 
 A program that calls `exit`, or that the library stops after a failed call, sends no error.
+#### Output (`programs.stdout_per_line`)
+
+Each `echo`, `print` and `printf` reaches the caller as a `stdout_written` event on the calls pipe, in order with the world's calls.
+The event's fields are the line of `main.php` that printed and the text.
+A print from inside a function names the line in the function, and a print from another file names the line in `main.php` that led there.
+The text goes to the pipe in place of the program's output.
+
+```
+@stdout_written	13	start\n
+@stdout_written	9	walking\n
+move	10
+@stdout_written	15	a\tb\n
+turn_left	15
+@stdout_written	15	c\\1\n
+```
+
+`program/prepend.php` runs `program/stdout_per_line.php` before the tracing starts.
+That file starts an output buffer with a chunk size of 1, so PHP hands it each piece of output as it is printed, and it finds the line with `debug_backtrace`.
+An `echo` with several arguments sends one event for each, and so does each piece that `var_dump` prints.
+The output of `system` and `passthru` passes through PHP's output, so it is sent too.
+A write to `STDOUT` or `php://stdout`, and the output of a subprocess started with `proc_open`, still go to the program's output.
 
 ### PHPUnit extension
 

@@ -25,13 +25,13 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n' >&9
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\tprograms.stdout_per_line\n' >&9
 fi
 
 bin_dir="$(cd "$(dirname "${0}")" && pwd)"
-# PHP runs program/trace.php first, and it runs main.php with each line that
-# runs sent to the caller.
+# PHP runs program/prepend.php first. It sends each print to the caller, and
+# runs main.php with each line that runs sent to the caller.
 program_dir="$(cd "$(dirname "${0}")/../program" && pwd)"
 
 cd "${1}"
-exec php -d auto_prepend_file="${program_dir}/trace.php" "${bin_dir}/run-program.php"
+exec php -d auto_prepend_file="${program_dir}/prepend.php" "${bin_dir}/run-program.php"

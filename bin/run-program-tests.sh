@@ -14,7 +14,7 @@ set -uo pipefail
 
 program_dir="$(realpath program-tests/maze)"
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n'
+launched=$'@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\tprograms.stdout_per_line\n'
 # The first checks compare only the world's calls, and leave out the lines.
 keep_lines=false
 exit_code=0
@@ -66,11 +66,11 @@ function check {
 }
 
 check "calls carry their lines and replies reach the program" \
-  "${launched}"$'program_started\t5\nmove\t7\ncan_move\t8\nturn_left\t9\n' "finished" 3 \
+  "${launched}"$'program_started\t5\nmove\t7\ncan_move\t8\nturn_left\t9\n@stdout_written\t14\tfinished\\n\n' "" 3 \
   'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-  "${launched}"$'program_started\t5\nmove\t7\ncan_move\t8\nturn_right\t11\n' "finished" 3 \
+  "${launched}"$'program_started\t5\nmove\t7\ncan_move\t8\nturn_right\t11\n@stdout_written\t14\tfinished\\n\n' "" 3 \
   'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
@@ -140,5 +140,12 @@ else
   echo "lines stop being sent after 10,000: failed (${started} lines, then $(printf '%q %q' "${before_last}" "${last}"))"
   exit_code=1
 fi
+
+keep_lines=false
+program_dir="$(realpath program-tests/output)"
+
+check "each print is sent with the line that printed it" \
+  "${launched}"$'program_started\t5\n@stdout_written\t13\tstart\\n\n@stdout_written\t9\twalking\\n\nmove\t10\n@stdout_written\t15\ta\\tb\\n\nturn_left\t15\n@stdout_written\t15\tc\\\\1\\n\n' \
+  "to the output" 0
 
 exit ${exit_code}
