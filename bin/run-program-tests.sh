@@ -14,7 +14,9 @@ set -uo pipefail
 
 program_dir="$(realpath program-tests/maze)"
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\n'
+launched=$'@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n'
+# The first checks compare only the world's calls, and leave out the lines.
+keep_lines=false
 exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
@@ -35,9 +37,13 @@ function check {
     bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2>&1 &
   local pid=$!
 
-  exec 4<> "${work_dir}/replies" 3< "${work_dir}/calls"
+  # Opening the replies pipe for reading too never waits, so a program that
+  # stops before it opens the pipe can't leave the test stuck.
+  exec 3< "${work_dir}/calls" 4<> "${work_dir}/replies"
   while IFS= read -r line <&3; do
-    calls+="${line}"$'\n'
+    if [[ "${keep_lines}" == true || ! "${line}" =~ ^@(line_started|variable_changed|lines_stopped)$'\t' ]]; then
+      calls+="${line}"$'\n'
+    fi
     [[ "${line}" == @* ]] && continue
     printf '%b\n' "${1:-ok}" >&4
     shift || true
@@ -90,5 +96,49 @@ main=$'<?php\n\nfunction walk() {}\nfunction walk() {}\n' check "a fatal error t
 main=$'<?php\n\nthrow new Exception("a\\tb\\nc\\\\d");\n' check "a field with a tab or a new line is escaped" \
   "${launched}"$'@error_raised\truntime\t3\tException\ta\\tb\\nc\\\\d\tfile\tmain.php\traw\tPHP Fatal error:  Uncaught Exception: a\\tb\\nc\\\\d in main.php:3\\nStack trace:\\n#0 {main}\\n  thrown in main.php on line 3\n@error_frame_added\t3\tmain.php\t\n' \
   $'PHP Fatal error:  Uncaught Exception: a\tb\nc\\d in main.php:3\nStack trace:\n#0 {main}\n  thrown in main.php on line 3' 255
+
+keep_lines=true
+program_dir="$(realpath program-tests/trace)"
+
+check "each line is sent before it runs, with the variables it changed" \
+  "${launched}"$'@line_started\t5\nprogram_started\t5\n@line_started\t20\n@variable_changed\t15\t$n\t2\n@line_started\t17\n@variable_changed\t20\t$total\t3\n@line_started\t21\n@variable_changed\t7\t$steps\t3\n@line_started\t9\n@variable_changed\t9\t$step\t1\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t2\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t3\n@line_started\t10\nmove\t10\n@line_started\t9\n@variable_changed\t9\t$step\t4\n@line_started\t12\n@variable_changed\t12\t$walked\t6\n@line_started\t22\nturn_left\t22\n@line_started\t23\n@variable_changed\t23\t$name\t\'a\\tb\'\n' "" 0
+
+program_dir="$(realpath program-tests/trace-empty-function)"
+
+check "a function with an empty body is traced" \
+  "${launched}"$'@line_started\t5\nprogram_started\t5\n@line_started\t9\n@line_started\t10\nturn_left\t10\n' "" 0
+
+program_dir="$(realpath program-tests/trace-error)"
+
+check "an uncaught error is sent after the lines that led to it" \
+  "${launched}"$'@line_started\t5\nprogram_started\t5\n@line_started\t12\n@line_started\t9\n@error_raised\truntime\t9\tRuntimeException\tStop here\tfile\tmain.php\traw\tPHP Fatal error:  Uncaught RuntimeException: Stop here in main.php:9\\nStack trace:\\n#0 main.php(12): fail()\\n#1 {main}\\n  thrown in main.php on line 9\n@error_frame_added\t9\tmain.php\tfail\n@error_frame_added\t12\tmain.php\t\n' \
+  $'PHP Fatal error:  Uncaught RuntimeException: Stop here in main.php:9\nStack trace:\n#0 main.php(12): fail()\n#1 {main}\n  thrown in main.php on line 9' 255
+
+program_dir="$(realpath program-tests/trace-syntax)"
+
+check "a program that doesn't parse runs untraced, and its error is sent as data" \
+  "${launched}"$'@error_raised\tsyntax\t6\tParseError\tUnclosed \'(\' on line 5\tfile\tmain.php\traw\tPHP Fatal error:  Uncaught ParseError: Unclosed \'(\' on line 5 in main.php:6\\nStack trace:\\n#0 {main}\\n  thrown in main.php on line 6\n' \
+  $'PHP Fatal error:  Uncaught ParseError: Unclosed \'(\' on line 5 in main.php:6\nStack trace:\n#0 {main}\n  thrown in main.php on line 6' 255
+
+# A program that runs more than 10,000 lines carries on untraced after them.
+work_dir="$(mktemp -d)"
+mkfifo "${work_dir}/calls" "${work_dir}/replies"
+INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
+  bin/run-program.sh "$(realpath program-tests/trace-limit)" > /dev/null 2>&1 &
+exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
+started=0 last="" before_last=""
+while IFS= read -r line <&3; do
+  [[ "${line}" == @line_started* ]] && started=$((started + 1))
+  before_last="${last}" last="${line}"
+  [[ "${line}" == @* ]] || printf 'ok\n' >&4
+done
+exec 3<&- 4>&-
+wait
+if [[ "${started}" == 10000 && "${before_last}" == $'@lines_stopped\t8' && "${last}" == $'turn_left\t11' ]]; then
+  echo "lines stop being sent after 10,000: passed"
+else
+  echo "lines stop being sent after 10,000: failed (${started} lines, then $(printf '%q %q' "${before_last}" "${last}"))"
+  exit_code=1
+fi
 
 exit ${exit_code}

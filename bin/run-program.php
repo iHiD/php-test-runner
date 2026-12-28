@@ -92,14 +92,19 @@ function run_program_report_fatal_error(string $path): void
     run_program_raise($kind, $line, $type, $message, $raw);
 }
 
-$run_program_path = getcwd() . '/' . RUN_PROGRAM_MAIN;
+// main.php runs in this file's global scope, so the path is a constant, which
+// the trace of the program's variables leaves out.
+define('RUN_PROGRAM_PATH', getcwd() . '/' . RUN_PROGRAM_MAIN);
 $_SERVER['argv'] = $argv = [RUN_PROGRAM_MAIN];
 $_SERVER['argc'] = $argc = 1;
-register_shutdown_function('run_program_report_fatal_error', $run_program_path);
+register_shutdown_function('run_program_report_fatal_error', RUN_PROGRAM_PATH);
 
 try {
-    require $run_program_path;
-} catch (Throwable $error) {
-    run_program_report($error, $run_program_path);
+    require RUN_PROGRAM_PATH;
+} catch (Throwable $run_program_error) {
+    if (class_exists('WorldsTrace', false)) {
+        WorldsTrace::failed();
+    }
+    run_program_report($run_program_error, RUN_PROGRAM_PATH);
     exit(255);
 }

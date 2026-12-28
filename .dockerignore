@@ -5,6 +5,7 @@
 !bin/run.sh
 !bin/run-program.sh
 !bin/run-program.php
+!program
 !CODE_OF_CONDUCT.md
 !composer.json
 !LICENSE
